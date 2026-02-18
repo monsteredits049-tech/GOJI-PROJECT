@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Ultra Cursed Energy - Full Edition</title>
+<style>
+body{
+  margin:0;
+  overflow:hidden;
+  background:black;
+}
+canvas{
+  position:absolute;
+  top:0;
+  left:0;
+}
+video{
+  display:none;
+}
+</style>
+</head>
+<body>
+
+<video id="video" autoplay playsinline></video>
+<canvas id="canvas"></canvas>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+
+<script>
+const video = document.getElementById("video");
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let time = 0;
+
+// --- Single audio for all gestures ---
+const audio = new Audio("cursed.mp3"); // <-- your master audio file
+let audioPlaying = false;
+
+// --- MediaPipe Hands setup ---
+const hands = new Hands({
+ locateFile: file => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+});
+
+hands.setOptions({
+ maxNumHands: 2,
+ modelComplexity: 1,
+ minDetectionConfidence: 0.7,
+ minTrackingConfidence: 0.7
+});
+
+// --- Gesture detection & visuals ---
+hands.onResults(results => {
+ time += 0.04;
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+
+ // Mirror image
+ ctx.save();
+ ctx.scale(-1,1);
+ ctx.drawImage(results.image,-canvas.width,0,canvas.width,canvas.height);
+ ctx.restore();
+
+ let hand1 = null;
+ let hand2 = null;
+
+ if(results.multiHandLandmarks){
+  for(let i=0;i<results.multiHandLandmarks.length;i++){
+   const lm = results.multiHandLandmarks[i];
+   lm.forEach(p => p.x = 1-p.x);
+   drawConnectors(ctx,lm,HAND_CONNECTIONS,{color:"white",lineWidth:2});
+   drawLandmarks(ctx,lm,{color:"yellow",radius:4});
+   if(!hand1) hand1 = lm;
+   else hand2 = lm;
+  }
+ }
+
+ let left = null;
+ let right = null;
+ if(hand1 && hand2){
+  if(hand1[0].x < hand2[0].x){ left=hand1; right=hand2; } 
+  else { left=hand2; right=hand1; }
+ } else { left=hand1; }
+
+ // --- Detect any active gesture ---
+let anyGesture = false;
+
+// RED (left index)
+if(left && left[8].y < left[6].y){
+    drawUltraEnergy(left[8].x*canvas.width, left[8].y*canvas.height, "red", 180);
+    anyGesture = true;
+}
+
+// BLUE (right index, not fist)
+if(right && right[8].y < right[6].y && !isFist(right)){
+    drawUltraEnergy(right[8].x*canvas.width, right[8].y*canvas.height, "blue", 180);
+    anyGesture = true;
+}
+
+// PURPLE (right fist)
+if(right && isFist(right)){
+    drawUltraEnergy(right[12].x*canvas.width, right[12].y*canvas.height, "purple", 350);
+    anyGesture = true;
+}
+
+// --- Single audio control ---
+if(anyGesture){
+    if(!audioPlaying){
+        audio.currentTime = 0;
+        audio.play();
+        audioPlaying = true;
+    }
+} else {
+    if(audioPlaying){
+        audio.pause();
+        audioPlaying = false;
+    }
+}
+
+});
+
+// --- Fist detection ---
+function isFist(hand){
+ return (
+  hand[8].y > hand[6].y &&
+  hand[12].y > hand[10].y &&
+  hand[16].y > hand[14].y &&
+  hand[20].y > hand[18].y
+ );
+}
+
+// --- Ultra Textured Energy ---
+function drawUltraEnergy(x,y,type,size){
+ let coreColor, auraColor, secondaryColor;
+
+ if(type==="red"){ 
+   coreColor="rgba(255,60,60,1)";
+   auraColor="rgba(255,0,0,0.6)";
+   secondaryColor="rgba(255,120,120,0.4)";
+ }
+ if(type==="blue"){ 
+   coreColor="rgba(0,220,255,1)";
+   auraColor="rgba(0,120,255,0.6)";
+   secondaryColor="rgba(100,220,255,0.4)";
+ }
+ if(type==="purple"){ 
+   coreColor="rgba(220,0,255,1)";
+   auraColor="rgba(150,0,255,0.7)";
+   secondaryColor="rgba(200,100,255,0.5)";
+ }
+
+ const pulse = size + Math.sin(time*5)*35;
+
+ // --- Layered auras ---
+ for(let i=0;i<4;i++){
+   const layerPulse = pulse + i*15;
+   const g = ctx.createRadialGradient(x,y,20,x,y,layerPulse);
+   g.addColorStop(0, coreColor);
+   g.addColorStop(0.3, auraColor);
+   g.addColorStop(0.6, secondaryColor);
+   g.addColorStop(1, "transparent");
+   ctx.fillStyle = g;
+   ctx.beginPath();
+   ctx.arc(x,y,layerPulse,0,Math.PI*2);
+   ctx.fill();
+ }
+
+ // --- Pulsing black core ---
+ ctx.fillStyle = "black";
+ ctx.beginPath();
+ ctx.arc(x,y,pulse*0.2,0,Math.PI*2);
+ ctx.fill();
+
+ // --- Swirling chaotic lines ---
+ ctx.save();
+ ctx.translate(x,y);
+ ctx.rotate(time);
+ for(let i=0;i<14;i++){
+   ctx.rotate(Math.PI/7);
+   ctx.strokeStyle = coreColor;
+   ctx.lineWidth = 1 + Math.random()*4;
+   ctx.beginPath();
+   ctx.moveTo(0,0);
+   ctx.lineTo(size*0.6 + Math.random()*size*0.4, 0);
+   ctx.stroke();
+ }
+ ctx.restore();
+
+ // --- Sparks with trails ---
+ for(let i=0;i<80;i++){
+   const angle = Math.random()*Math.PI*2;
+   const radius = Math.random()*pulse;
+   const sx = x + Math.cos(angle)*radius;
+   const sy = y + Math.sin(angle)*radius;
+   ctx.fillStyle = `rgba(${Math.floor(Math.random()*255)},${Math.floor(Math.random()*255)},${Math.floor(Math.random()*255)},${Math.random()})`;
+   ctx.beginPath();
+   ctx.arc(sx,sy,2 + Math.random()*3,0,Math.PI*2);
+   ctx.fill();
+ }
+}
+
+// --- Camera ---
+const camera = new Camera(video, {
+ onFrame: async () => { await hands.send({image:video}); },
+ width:1280,
+ height:720
+});
+camera.start();
+</script>
+</body>
+</html>
